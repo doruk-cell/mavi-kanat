@@ -37,6 +37,9 @@ if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
 const W = 1080, H = 1350, CX = 540, CY = 835, R = 370, BR = 66;
 const GAP_HALF = 24 * Math.PI / 180, GAP_SPIN = 0.85, G = 1500, SUB = 8;
+// ring stays closed for the first seconds, then the opening starts small and widens
+const GAP_OPEN_AT = 6, GAP_START = 6 * Math.PI / 180, GAP_GROW = 1 * Math.PI / 180;
+const gapHalf = t => t < GAP_OPEN_AT ? 0 : Math.min(GAP_HALF, GAP_START + (t - GAP_OPEN_AT) * GAP_GROW);
 const GOLD = "#f5c85a";
 const cv = document.getElementById("c"), ctx = cv.getContext("2d");
 const btn = document.getElementById("btn");
@@ -110,7 +113,7 @@ function step(dt) {
     if (b.exiting) continue;
     if (dist > R - BR) {
       const a = Math.atan2(dy, dx);
-      if (Math.abs(angDiff(a, gap)) < GAP_HALF - Math.asin(BR / R) * 0.55) { b.exiting = true; continue; }
+      if (Math.abs(angDiff(a, gap)) < gapHalf(s.t) - Math.asin(BR / R) * 0.55) { b.exiting = true; continue; }
       const nx = dx / dist, ny = dy / dist, vn = b.v[0] * nx + b.v[1] * ny;
       if (vn > 0) {
         if (s.t - b.snd > 0.07) { sRing(s.balls.indexOf(b)); b.snd = s.t; }
@@ -145,8 +148,8 @@ function finish() {
 }
 
 // ---- drawing ----
-function drawRing(gap) {
-  const a0 = gap + GAP_HALF, a1 = gap - GAP_HALF + Math.PI * 2;
+function drawRing(gap, half) {
+  const a0 = gap + half, a1 = gap - half + Math.PI * 2;
   ctx.save(); ctx.lineCap = "round";
   ctx.shadowColor = "rgba(120,190,255,.95)"; ctx.shadowBlur = 34;
   ctx.strokeStyle = "rgba(120,190,255,.9)"; ctx.lineWidth = 16;
@@ -165,9 +168,9 @@ function drawTally() {
 }
 function frame() {
   ctx.drawImage(bg, 0, 0);
-  if (!S) { drawRing(-Math.PI / 2); drawCrest(imgs.h, CX - 120, CY, BR * 2); drawCrest(imgs.a, CX + 120, CY, BR * 2); drawTally(); return; }
+  if (!S) { drawRing(-Math.PI / 2, 0); drawCrest(imgs.h, CX - 120, CY, BR * 2); drawCrest(imgs.a, CX + 120, CY, BR * 2); drawTally(); return; }
   const gap = S.gap0 + GAP_SPIN * S.t;
-  drawRing(gap);
+  drawRing(gap, gapHalf(S.t));
   S.balls.forEach((b, i) => {
     const im = i ? imgs.a : imgs.h;
     b.trail.forEach((p, k) => drawCrest(im, p[0], p[1], BR * 2, 0.16 * (k + 1) / b.trail.length));
