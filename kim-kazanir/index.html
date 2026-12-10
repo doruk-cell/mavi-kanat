@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Kim Kazanır? · BayMavi</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+@font-face{font-family:IDB;src:url(img/InterDisplay-Black.otf)}
+@font-face{font-family:IDBo;src:url(img/InterDisplay-Bold.otf)}
+html,body{margin:0;height:100%;background:#060e28;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+canvas{display:block;max-width:100vw;max-height:100vh;aspect-ratio:1080/1350;height:auto;width:auto}
+#btn{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(5vh + env(safe-area-inset-bottom));
+  font:20px IDB,system-ui,sans-serif;letter-spacing:.5px;color:#0a1a3f;background:linear-gradient(#ffd77a,#f0b93c);
+  border:0;border-radius:40px;padding:16px 38px;box-shadow:0 6px 24px rgba(240,185,60,.45);cursor:pointer}
+#btn:active{transform:translateX(-50%) scale(.96)}
+#btn.hide{display:none}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="1080" height="1350"></canvas></div>
+<button id="btn">▶ BAŞLAT</button>
+<script>
+"use strict";
+// ---- match config (?m=fb-ts) ----
+const MATCHES = {
+  "fb-ts": {home: "Fenerbahçe", away: "Trabzonspor", hImg: "img/fenerbahce.png", aImg: "img/trabzonspor.png",
+            sub: "Süper Lig · 13 Aralık Pazar · 19:00"},
+};
+const q = new URLSearchParams(location.search);
+const M = MATCHES[q.get("m")] || MATCHES["fb-ts"];
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+
+const W = 1080, H = 1350, CX = 540, CY = 835, R = 370, BR = 66;
+const GAP_HALF = 24 * Math.PI / 180, GAP_SPIN = 0.85, G = 1500, SUB = 8;
+const GOLD = "#f5c85a";
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const btn = document.getElementById("btn");
+const trUp = s => s.replace(/i/g, "İ").replace(/ı/g, "I").toUpperCase();
+
+function load(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
+let imgs = {};
+
+// ---- sound ----
+let ac = null;
+function audio() { if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (ac && ac.state === "suspended") ac.resume(); }
+function tone(freqs, len, vol, decay, delay = 0) {
+  if (!ac) return;
+  const t0 = ac.currentTime + delay, g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(0.05, 5 / decay));
+  g.connect(ac.destination);
+  for (const f of freqs) { const o = ac.createOscillator(); o.frequency.value = f; o.connect(g); o.start(t0); o.stop(t0 + len); }
+}
+const sRing = who => tone([(who ? 780 : 520) * (0.97 + Math.random() * 0.06)], 0.12, 0.25, 38);
+const sHit = () => tone([330, 495], 0.14, 0.25, 30);
+function sWin() { [523.3, 659.3, 784, 1046.5].forEach((f, k) => tone([f, f * 2], 0.9, 0.18, 4, 0.09 * k)); tone([523.3, 659.3, 784], 1.8, 0.2, 1.6, 0.45); }
+
+// ---- tally (this device) ----
+const KEY = "kk_" + (q.get("m") || "fb-ts");
+let tally = JSON.parse(localStorage.getItem(KEY) || "[0,0]");
+
+// ---- background (pre-rendered) ----
+const bg = document.createElement("canvas"); bg.width = W; bg.height = H;
+function centered(c, y, text, font, fill, shadow = true) {
+  c.font = font; c.textBaseline = "top"; c.textAlign = "center";
+  if (shadow) { c.fillStyle = "rgba(0,0,0,.6)"; c.fillText(text, W / 2 + 3, y + 4); }
+  c.fillStyle = fill; c.fillText(text, W / 2, y);
+}
+function drawBg() {
+  const c = bg.getContext("2d");
+  const gr = c.createRadialGradient(CX, CY, 0, CX, CY, 760);
+  gr.addColorStop(0, "#1a3b96"); gr.addColorStop(0.55, "#0c1f58"); gr.addColorStop(1, "#060e28");
+  c.fillStyle = gr; c.fillRect(0, 0, W, H);
+  if (imgs.logo) { const s = Math.min(300 / imgs.logo.width, 90 / imgs.logo.height); c.drawImage(imgs.logo, (W - imgs.logo.width * s) / 2, 34, imgs.logo.width * s, imgs.logo.height * s); }
+  centered(c, 140, "KİM KAZANIR?", "104px IDB", GOLD);
+  const title = trUp(M.home) + "  vs  " + trUp(M.away);
+  let fs = 56; c.font = fs + "px IDB"; while (fs > 30 && c.measureText(title).width > W - 120) { fs -= 2; c.font = fs + "px IDB"; }
+  centered(c, 268, title, fs + "px IDB", "#fff");
+  centered(c, 342, M.sub, "34px IDBo", "#aac8f5", false);
+  centered(c, 1262, "İLK ÇIKAN KAZANIR", "38px IDBo", "#c8dcff");
+  c.fillStyle = "rgba(40,90,200,.18)"; c.beginPath(); c.arc(CX, CY, R, 0, Math.PI * 2); c.fill();
+}
+
+// ---- simulation ----
+let S = null;
+const angDiff = (a, b) => ((a - b + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+function newGame() {
+  const balls = [0, 1].map(i => {
+    const a = Math.random() * Math.PI * 2, sp = 500 + Math.random() * 300;
+    return {p: [CX + (i ? 110 : -110), CY - 120 + Math.random() * 160], v: [Math.cos(a) * sp, Math.sin(a) * sp], out: false, exiting: false, trail: [], snd: -1};
+  });
+  S = {balls, gap0: Math.random() * Math.PI * 2, t: 0, winner: null, winT: 0, hitSnd: -1, conf: []};
+}
+function step(dt) {
+  const s = S; s.t += dt; const gap = s.gap0 + GAP_SPIN * s.t;
+  for (const b of s.balls) {
+    b.v[1] += G * dt; b.p[0] += b.v[0] * dt; b.p[1] += b.v[1] * dt;
+    if (b.out) continue;
+    const dx = b.p[0] - CX, dy = b.p[1] - CY, dist = Math.hypot(dx, dy);
+    if (dist > R + BR) {
+      b.out = true;
+      if (s.winner === null) { s.winner = s.balls.indexOf(b); s.winT = s.t; finish(); }
+      continue;
+    }
+    if (b.exiting) continue;
+    if (dist > R - BR) {
+      const a = Math.atan2(dy, dx);
+      if (Math.abs(angDiff(a, gap)) < GAP_HALF - Math.asin(BR / R) * 0.55) { b.exiting = true; continue; }
+      const nx = dx / dist, ny = dy / dist, vn = b.v[0] * nx + b.v[1] * ny;
+      if (vn > 0) {
+        if (s.t - b.snd > 0.07) { sRing(s.balls.indexOf(b)); b.snd = s.t; }
+        b.v[0] -= 2 * vn * nx; b.v[1] -= 2 * vn * ny;
+        const k = (Math.random() * 2 - 1) * 90; b.v[0] += -ny * k; b.v[1] += nx * k;
+        const sp = Math.hypot(b.v[0], b.v[1]), tgt = Math.max(Math.min(sp * 1.02, 1500), 900);
+        b.v[0] *= tgt / sp; b.v[1] *= tgt / sp;
+      }
+      const over = dist - (R - BR); b.p[0] -= nx * over; b.p[1] -= ny * over;
+    }
+  }
+  const [a, b] = s.balls;
+  if (!a.out && !b.out) {
+    const dx = b.p[0] - a.p[0], dy = b.p[1] - a.p[1], dist = Math.hypot(dx, dy);
+    if (dist > 0 && dist < 2 * BR) {
+      const nx = dx / dist, ny = dy / dist, rv = (b.v[0] - a.v[0]) * nx + (b.v[1] - a.v[1]) * ny;
+      if (rv < 0) {
+        if (s.t - s.hitSnd > 0.07) { sHit(); s.hitSnd = s.t; }
+        a.v[0] += rv * nx; a.v[1] += rv * ny; b.v[0] -= rv * nx; b.v[1] -= rv * ny;
+      }
+      const o = (2 * BR - dist) / 2; a.p[0] -= nx * o; a.p[1] -= ny * o; b.p[0] += nx * o; b.p[1] += ny * o;
+    }
+  }
+}
+function finish() {
+  sWin();
+  tally[S.winner]++; localStorage.setItem(KEY, JSON.stringify(tally));
+  const cols = [GOLD, "#fff", "#5aa0ff", "#ff7878"];
+  for (let i = 0; i < 90; i++) S.conf.push({x: Math.random() * W, y: -Math.random() * H, v: 350 + Math.random() * 450, c: cols[i % 4], r: 6 + Math.random() * 7, ph: Math.random() * 6.3});
+  if (tg && tg.HapticFeedback) try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+  setTimeout(() => { btn.textContent = "🔄 TEKRAR DENE"; btn.classList.remove("hide"); }, 1400);
+}
+
+// ---- drawing ----
+function drawRing(gap) {
+  const a0 = gap + GAP_HALF, a1 = gap - GAP_HALF + Math.PI * 2;
+  ctx.save(); ctx.lineCap = "round";
+  ctx.shadowColor = "rgba(120,190,255,.95)"; ctx.shadowBlur = 34;
+  ctx.strokeStyle = "rgba(120,190,255,.9)"; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.arc(CX, CY, R + 7, a0, a1); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.strokeStyle = "#ebf5ff"; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(CX, CY, R + 7, a0, a1); ctx.stroke(); ctx.restore();
+}
+function drawCrest(img, x, y, size, alpha = 1) {
+  if (!img) return;
+  const s = Math.min(size / img.width, size / img.height), w = img.width * s, h = img.height * s;
+  ctx.globalAlpha = alpha; ctx.drawImage(img, x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1;
+}
+function drawTally() {
+  ctx.font = "30px IDBo"; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = "rgba(200,220,255,.85)";
+  ctx.fillText(`Senin denemelerin:  ${M.home} ${tally[0]}  –  ${tally[1]} ${M.away}`, W / 2, 1310 - 2);
+}
+function frame() {
+  ctx.drawImage(bg, 0, 0);
+  if (!S) { drawRing(-Math.PI / 2); drawCrest(imgs.h, CX - 120, CY, BR * 2); drawCrest(imgs.a, CX + 120, CY, BR * 2); drawTally(); return; }
+  const gap = S.gap0 + GAP_SPIN * S.t;
+  drawRing(gap);
+  S.balls.forEach((b, i) => {
+    const im = i ? imgs.a : imgs.h;
+    b.trail.forEach((p, k) => drawCrest(im, p[0], p[1], BR * 2, 0.16 * (k + 1) / b.trail.length));
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.45)"; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6;
+    drawCrest(im, b.p[0], b.p[1], BR * 2); ctx.restore();
+  });
+  if (S.winner !== null) {
+    const t = S.t - S.winT - 0.5;
+    if (t > 0) {
+      const k = Math.min(1, t / 0.45);
+      ctx.fillStyle = `rgba(4,10,30,${0.68 * k})`; ctx.fillRect(0, 0, W, H);
+      const sc = 0.4 + 0.6 * (1 - Math.pow(1 - k, 3)) + 0.03 * Math.sin(t * 5), sz = 330 * sc;
+      ctx.save(); ctx.shadowColor = GOLD; ctx.shadowBlur = 70 * k;
+      drawCrest(S.winner ? imgs.a : imgs.h, CX, CY - 20, sz); ctx.restore();
+      if (k >= 1) {
+        centered(ctx, CY + 190, "SİMÜLASYONUN KAZANANI", "36px IDBo", "#c8dcff");
+        centered(ctx, CY + 240, trUp(S.winner ? M.away : M.home), "74px IDB", GOLD);
+      }
+      for (const c of S.conf) {
+        const y = c.y + c.v * t; if (y < 0 || y > H) continue;
+        ctx.fillStyle = c.c; ctx.fillRect(c.x + 30 * Math.sin(c.ph + t * 3), y, c.r, c.r * 0.6);
+      }
+    }
+  }
+  drawTally();
+}
+let last = 0;
+function loop(ts) {
+  const dt = Math.min(0.05, (ts - (last || ts)) / 1000); last = ts;
+  if (S && !(S.winner !== null && S.t - S.winT > 6)) {
+    for (let i = 0; i < SUB; i++) step(dt / SUB);
+    S.balls.forEach(b => { b.trail.push([b.p[0], b.p[1]]); if (b.trail.length > 6) b.trail.shift(); });
+  }
+  frame(); requestAnimationFrame(loop);
+}
+btn.onclick = () => { audio(); btn.classList.add("hide"); newGame(); };
+
+Promise.all([load(M.hImg), load(M.aImg), load("img/baymavi.png"), document.fonts.load("104px IDB"), document.fonts.load("34px IDBo")])
+  .then(([h, a, logo]) => { imgs = {h, a, logo}; drawBg(); requestAnimationFrame(loop); });
+</script>
+</body>
+</html>
