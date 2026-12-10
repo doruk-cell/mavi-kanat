@@ -37,7 +37,7 @@ const M = MATCHES[SLUG] || MATCHES["skor-levbjk"];
 // weighted final scores: common results come up more often
 const SCORES = [[1,0,9],[0,1,9],[1,1,10],[2,1,9],[1,2,9],[2,0,7],[0,2,7],[0,0,6],[2,2,6],[3,1,5],[1,3,5],[3,0,4],
   [0,3,4],[3,2,4],[2,3,4],[4,1,2],[1,4,2],[3,3,2],[4,0,1],[0,4,1],[4,2,1],[2,4,1]];
-const N = 6; // digits 0-5 on each reel
+// scores flash quickly; DURDUR freezes the one on screen
 
 const W = 1080, H = 1350, GOLD = "#f5c85a";
 const cv = document.getElementById("c"), ctx = cv.getContext("2d"), btn = document.getElementById("btn");
@@ -72,7 +72,7 @@ function drawCrest(c, img, cx, cy, size) {
   if (!img) return; const s = Math.min(size / img.width, size / img.height);
   c.drawImage(img, cx - img.width * s / 2, cy - img.height * s / 2, img.width * s, img.height * s);
 }
-const RX = [300, 780], RY = 860, RW = 230, RH = 300, DH = 230; // reel centres and size
+const RX = [300, 780], RY = 860, RW = 230, RH = 300; // score box centres and size
 function drawBg() {
   const c = bg.getContext("2d");
   const gr = c.createRadialGradient(540, 760, 0, 540, 760, 780);
@@ -92,7 +92,7 @@ function drawBg() {
     const label = trUp(name), fs = fitFont(c, label, 44, 380, "IDB");
     c.font = fs + "px IDB"; c.textAlign = "center"; c.textBaseline = "top"; c.fillStyle = "#fff"; c.fillText(label, RX[i], 650);
   });
-  // reel windows
+  // score boxes
   for (const x of RX) {
     c.fillStyle = "#050b22"; c.beginPath(); c.roundRect(x - RW / 2, RY - RH / 2, RW, RH, 28); c.fill();
     c.strokeStyle = GOLD; c.lineWidth = 5; c.beginPath(); c.roundRect(x - RW / 2, RY - RH / 2, RW, RH, 28); c.stroke();
@@ -100,82 +100,54 @@ function drawBg() {
   c.fillStyle = "#fff"; c.font = "140px IDB"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("-", 540, RY - 6);
 }
 
-// ---- reels ----
-// p = continuous digit position; digit shown = floor(p + .5) mod N
-const reels = [0, 1].map(() => ({p: Math.random() * N, v: 0, stop: null, done: false, lastD: -1}));
-let state = "spin", result = null, endT = 0;
-function startSpin() {
-  reels.forEach((r, i) => { r.v = 13 + i * 2 + Math.random() * 2; r.stop = null; r.done = false; });
-  state = "spin"; result = null; btn.textContent = "⏸️ DURDUR"; btn.classList.remove("hide");
-}
+// ---- flashing score: a new score every STEP seconds; DURDUR freezes the one on screen ----
+const STEP = 0.085;
+let state = "spin", cur = [1, 1], nextT = 0, endT = 0, flash = 0;
 function pickScore() {
-  const tot = SCORES.reduce((s, x) => s + x[2], 0); let k = Math.random() * tot;
-  for (const s of SCORES) { if ((k -= s[2]) < 0) return [s[0], s[1]]; } return [1, 1];
-}
-function requestStop(now) {
-  result = pickScore(); state = "stopping"; btn.classList.add("hide");
-  reels.forEach((r, i) => {
-    const turns = 2 + i * 1.5;                       // the away reel spins a bit longer
-    let target = Math.ceil(r.p + turns * N);
-    target += ((result[i] - target) % N + N) % N;     // land on the chosen digit
-    const T = 3 * (target - r.p) / r.v;              // ease-out that starts at the current speed
-    r.stop = {p0: r.p, p1: target, t0: now, T};
-  });
-}
-function update(now, dt) {
-  reels.forEach((r, i) => {
-    if (r.done) return;
-    if (r.stop) {
-      const u = Math.min(1, (now - r.stop.t0) / r.stop.T);
-      r.p = r.stop.p0 + (r.stop.p1 - r.stop.p0) * (1 - Math.pow(1 - u, 3));
-      if (u >= 1) { r.p = r.stop.p1; r.done = true; sStop(); if (tg && tg.HapticFeedback) try { tg.HapticFeedback.impactOccurred("medium"); } catch (e) {} }
-    } else r.p += r.v * dt;
-    const d = Math.floor(r.p + 0.5);
-    if (d !== r.lastD) { r.lastD = d; if (state !== "result" && ac && (i === 0 || reels[0].done || !reels[0].stop)) sTick(); }
-  });
-  if (state === "stopping" && reels.every(r => r.done)) {
-    state = "result"; endT = now; sWin();
-    if (tg && tg.HapticFeedback) try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
-    setTimeout(() => { btn.textContent = "🔄 TEKRAR ÇEVİR"; btn.classList.remove("hide"); }, 700);
+  const tot = SCORES.reduce((s, x) => s + x[2], 0);
+  for (;;) {
+    let k = Math.random() * tot, s = [1, 1];
+    for (const x of SCORES) { if ((k -= x[2]) < 0) { s = [x[0], x[1]]; break; } }
+    if (s[0] !== cur[0] || s[1] !== cur[1]) return s;  // always change what is on screen
   }
 }
-function drawReel(r, x) {
-  ctx.save(); ctx.beginPath(); ctx.roundRect(x - RW / 2, RY - RH / 2, RW, RH, 28); ctx.clip();
-  const base = Math.floor(r.p), frac = r.p - base;
-  ctx.font = "200px IDB"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  for (let k = -1; k <= 2; k++) {
-    const digit = (((base + k) % N) + N) % N, y = RY + (k - frac) * DH;
-    ctx.fillStyle = r.done ? "#fff" : "rgba(255,255,255,.92)";
-    ctx.fillText(String(digit), x, y + 10);
-  }
-  const g = ctx.createLinearGradient(0, RY - RH / 2, 0, RY + RH / 2);
-  g.addColorStop(0, "rgba(5,11,34,1)"); g.addColorStop(0.28, "rgba(5,11,34,0)"); g.addColorStop(0.72, "rgba(5,11,34,0)"); g.addColorStop(1, "rgba(5,11,34,1)");
-  ctx.fillStyle = g; ctx.fillRect(x - RW / 2, RY - RH / 2, RW, RH);
-  ctx.restore();
+function startSpin() {
+  state = "spin"; nextT = 0; btn.textContent = "⏸️ DURDUR"; btn.classList.remove("hide");
+}
+function stopNow(now) {
+  state = "result"; endT = now; sStop(); sWin();             // the score on screen is the result
+  if (tg && tg.HapticFeedback) try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+  btn.classList.add("hide");
+  setTimeout(() => { btn.textContent = "🔄 TEKRAR ÇEVİR"; btn.classList.remove("hide"); }, 600);
+}
+function update(now) {
+  if (state === "spin" && now >= nextT) { cur = pickScore(); nextT = now + STEP; flash = 1 - flash; if (ac) sTick(); }
 }
 function draw(now) {
   ctx.drawImage(bg, 0, 0);
-  reels.forEach((r, i) => drawReel(r, RX[i]));
+  ctx.font = "210px IDB"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  RX.forEach((x, i) => {
+    ctx.save();
+    if (state === "result") { ctx.shadowColor = GOLD; ctx.shadowBlur = 40; }
+    ctx.fillStyle = "#fff"; ctx.fillText(String(cur[i]), x, RY + 12);
+    ctx.restore();
+  });
   if (state === "result") {
-    const k = Math.min(1, (now - endT) / 0.4);
+    const k = Math.min(1, (now - endT) / 0.3);
     ctx.save(); ctx.globalAlpha = k;
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 6; ctx.shadowColor = GOLD; ctx.shadowBlur = 30;
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 7; ctx.shadowColor = GOLD; ctx.shadowBlur = 30;
     for (const x of RX) { ctx.beginPath(); ctx.roundRect(x - RW / 2, RY - RH / 2, RW, RH, 28); ctx.stroke(); }
     ctx.shadowBlur = 0;
     centered(ctx, 1060, "SENİN TAHMİNİN", "34px IDBo", "#c8dcff", false);
-    const line = `${M.home} ${result[0]} - ${result[1]} ${M.away}`, fs = fitFont(ctx, line, 48, 880, "IDB");
+    const line = `${M.home} ${cur[0]} - ${cur[1]} ${M.away}`, fs = fitFont(ctx, line, 48, 880, "IDB");
     centered(ctx, 1104, line, fs + "px IDB", GOLD);
     ctx.restore();
   } else {
     centered(ctx, 1090, "Durdur butonuna bas, skorunu gör!", "36px IDBo", "#c8dcff", false);
   }
 }
-let last = 0;
-function loop(ts) {
-  const now = ts / 1000, dt = Math.min(0.05, now - (last || now)); last = now;
-  update(now, dt); draw(now); requestAnimationFrame(loop);
-}
-btn.onclick = () => { audio(); if (state === "spin") requestStop(performance.now() / 1000); else if (state === "result") startSpin(); };
+function loop(ts) { const now = ts / 1000; update(now); draw(now); requestAnimationFrame(loop); }
+btn.onclick = () => { audio(); if (state === "spin") stopNow(performance.now() / 1000); else startSpin(); };
 
 Promise.all([load(M.hImg), load(M.aImg), load("img/baymavi.png"), document.fonts.load("100px IDB"), document.fonts.load("34px IDBo")])
   .then(([h, a, logo]) => { imgs = {h, a, logo}; drawBg(); startSpin(); requestAnimationFrame(loop); });
