@@ -80,7 +80,7 @@ function drawBg() {
   let fs = 56; c.font = fs + "px IDB"; while (fs > 30 && c.measureText(title).width > W - 120) { fs -= 2; c.font = fs + "px IDB"; }
   centered(c, 268, title, fs + "px IDB", "#fff");
   centered(c, 342, M.sub, "34px IDBo", "#aac8f5", false);
-  centered(c, 1262, "İLK ÇIKAN KAZANIR", "38px IDBo", "#c8dcff");
+  centered(c, 1262, "ÇEMBERDE KALAN KAZANIR", "38px IDBo", "#c8dcff");
   c.fillStyle = "rgba(40,90,200,.18)"; c.beginPath(); c.arc(CX, CY, R, 0, Math.PI * 2); c.fill();
 }
 
@@ -102,7 +102,7 @@ function step(dt) {
     const dx = b.p[0] - CX, dy = b.p[1] - CY, dist = Math.hypot(dx, dy);
     if (dist > R + BR) {
       b.out = true;
-      if (s.winner === null) { s.winner = s.balls.indexOf(b); s.winT = s.t; finish(); }
+      if (s.winner === null) { s.winner = 1 - s.balls.indexOf(b); s.winT = s.t; finish(); }
       continue;
     }
     if (b.exiting) continue;
