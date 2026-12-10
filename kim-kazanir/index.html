@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Kim Kazanır? · BayMavi</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+// t.me/MaviOyunBot/kimkazanir?startapp=skor-<slug> opens the score slot machine instead
+(function () {
+  var wa = window.Telegram && Telegram.WebApp;
+  var sp = (wa && wa.initDataUnsafe && wa.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("m") || "";
+  if (sp.indexOf("skor-") === 0) location.replace("skor.html?m=" + encodeURIComponent(sp) + location.hash);
+})();
+</script>
 <style>
 @font-face{font-family:IDB;src:url(img/InterDisplay-Black.otf)}
 @font-face{font-family:IDBo;src:url(img/InterDisplay-Bold.otf)}
