@@ -29,8 +29,10 @@ const MATCHES = {
             sub: "Süper Lig · 13 Aralık Pazar · 19:00"},
 };
 const q = new URLSearchParams(location.search);
-const M = MATCHES[q.get("m")] || MATCHES["fb-ts"];
 const tg = window.Telegram && Telegram.WebApp;
+// slug from ?m=..., or from a Mini App direct link t.me/<bot>/<app>?startapp=<slug>
+const SLUG = q.get("m") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || "fb-ts";
+const M = MATCHES[SLUG] || MATCHES["fb-ts"];
 if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
 
 const W = 1080, H = 1350, CX = 540, CY = 835, R = 370, BR = 66;
@@ -59,7 +61,7 @@ const sHit = () => tone([330, 495], 0.14, 0.25, 30);
 function sWin() { [523.3, 659.3, 784, 1046.5].forEach((f, k) => tone([f, f * 2], 0.9, 0.18, 4, 0.09 * k)); tone([523.3, 659.3, 784], 1.8, 0.2, 1.6, 0.45); }
 
 // ---- tally (this device) ----
-const KEY = "kk_" + (q.get("m") || "fb-ts");
+const KEY = "kk_" + SLUG;
 let tally = JSON.parse(localStorage.getItem(KEY) || "[0,0]");
 
 // ---- background (pre-rendered) ----
